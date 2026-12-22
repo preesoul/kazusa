@@ -24,6 +24,37 @@ Node 24.16 이상이 필요하다.
 | `korean-voices/<id>.md` | 그 캐릭터 한 명의 한국어 말투 지침 (없어도 된다) |
 | `korean-names.json` | 캐릭터 id별 한국어 이름표 (고쳐도 된다) |
 | `korean-names.mjs` | 이름표를 월드 위키 쪽의 별칭으로 넣는 스크립트 |
+| `../start-kazusa-public.cmd` | 폰에서도 열 때 쓰는 실행 파일. 같은 설정에 터널 프로그램 위치를 더해 `public.mjs`를 실행 |
+| `public.mjs` | `start.mjs --public`을 실행하고, 터널을 열고, 폰용 QR 페이지를 띄움 |
+
+## 폰에서도 열기
+
+`start-kazusa.cmd` 대신 `start-kazusa-public.cmd`를 실행한다. 둘을 같이 켤 수는
+없으니 켜져 있는 쪽을 먼저 끈다.
+
+1. Kazusa가 공개 모드(`--public`)로 켜진다. 켤 때마다 프론트엔드를 새로 빌드해서
+   `start-kazusa.cmd`보다 시작이 느리다.
+2. Cloudflare 임시 터널이 열리고, 이 PC의 브라우저에 QR 페이지가 뜬다.
+3. 폰 카메라로 QR을 찍으면 소유자로 로그인된 채 열린다. 같은 페이지의
+   "이 PC에서 열기"는 이 PC의 브라우저를 로그인시킨다(30일 유지).
+
+끌 때는 똑같이 그 창에서 Ctrl+C를 한 번 누르고 기다린다. 터널도 같이 닫힌다.
+
+- 주소(`https://….trycloudflare.com`)는 켤 때마다 바뀐다. 폰은 켤 때마다 QR을 다시
+  찍는다.
+- QR은 소유자 로그인 링크라 남에게 보여 주지 않는다. 주소만 아는 사람은 구경만
+  할 수 있다.
+- QR 페이지에는 Gateway 토큰이 들어 있어서 이 폴더가 아니라 임시 폴더
+  (`%TEMP%\kazusa-phone.html`)에 만들고, Kazusa를 끄면 지운다.
+- 터널 프로그램은 이 폴더 밖 `D:\kazusa-node\cloudflared.exe`에 둔다
+  (https://github.com/cloudflare/cloudflared/releases 의
+  `cloudflared-windows-amd64.exe`). 없으면 Kazusa는 이 PC에서만 열린다.
+- 공개 모드의 빌드는 추적 파일 `apps/web/next-env.d.ts`를 고쳐 쓰는데, 그대로 두면
+  Settings > Updates가 막힌다. `public.mjs`가 프론트엔드가 뜬 직후 되돌려 놓는다.
+- 프론트엔드가 공개 모드로 답하지 않으면 터널을 열지 않는다. 로컬 모드는 접속한
+  사람을 모두 소유자로 대하기 때문이다.
+- Cloudflare 문서에는 임시 터널이 SSE를 지원하지 않는다고 적혀 있다. 폰에서 화면이
+  새로고침해야만 바뀐다면 이 때문이다.
 
 ## 한국어 대사가 나오는 원리
 
