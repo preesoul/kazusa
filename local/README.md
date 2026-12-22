@@ -21,6 +21,7 @@ Node 24.16 이상이 필요하다.
 | `../start-kazusa.cmd` | 전용 Node 24와 `KAZUSA_DIST_DIR=.next-lean`을 주고 `start.mjs`를 실행 |
 | `start.mjs` | 아래 두 가지를 한 뒤 `scripts/dev.mjs`를 그대로 실행 |
 | `korean-language.md` | 캐릭터에게 주는 한국어 지침 원문 |
+| `korean-voices/<id>.md` | 그 캐릭터 한 명의 한국어 말투 지침 (없어도 된다) |
 | `korean-names.json` | 캐릭터 id별 한국어 이름표 (고쳐도 된다) |
 | `korean-names.mjs` | 이름표를 월드 위키 쪽의 별칭으로 넣는 스크립트 |
 
@@ -43,6 +44,12 @@ Kazusa에는 언어 설정이 없다. 캐릭터는 프롬프트와 카드가 쓰
 ## 고치고 싶을 때
 
 - 말투나 규칙: `korean-language.md`를 고치고 Kazusa를 다시 시작한다.
+- 한 캐릭터의 말투: `korean-voices/<캐릭터 id>.md`를 만들거나 고치고 다시
+  시작한다. 반말과 존댓말을 누구에게 쓰는지, 입버릇, 예시 대사를 적는다.
+  카드와 어긋나면 이 파일이 이긴다고 첫 줄에 적어 둔다. 그 캐릭터의 작업
+  폴더 `skills/roleplay-conventions`에 공용 지침과 합쳐져 들어가고, Kazusa는
+  캐릭터 것을 월드 것보다 먼저 읽는다. 다시 시작하지 않고 바로 반영하려면
+  `node -e "import('./local/start.mjs').then(m=>console.log(m.ensureKoreanVoices()))"`.
 - 이름: `korean-names.json`을 고치고 다시 시작한다. 없는 이름만 더해지고,
   이미 들어간 별칭은 지워지지 않으니 틀린 것은 위키 쪽에서 직접 지운다.
 - 한국어를 끄려면: 월드의 `shared/skills/roleplay-conventions` 폴더를 지우고

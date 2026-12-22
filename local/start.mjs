@@ -25,6 +25,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -35,6 +36,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP = path.join(ROOT, "apps/kazusa");
 const SKILL = "shared/skills/roleplay-conventions/SKILL.md";
 const RULE = path.join(ROOT, "local/korean-language.md");
+/** `<character id>.md`: how that one character sounds in Korean. */
+const VOICES = path.join(ROOT, "local/korean-voices");
+/** A character's own skills win over the world's (`skill-loader.ts`). */
+const OWN_SKILL = "skills/roleplay-conventions/SKILL.md";
 /** A frontmatter line that marks the file as made here, so safe to remake. */
 const MARK = "kazusa-korean: generated";
 const POLL_MS = 1000;
@@ -88,13 +93,48 @@ export function ensureKorean(app = APP, rule = RULE) {
 }
 
 /**
+ * A character with a `local/korean-voices/<id>.md` gets a
+ * `roleplay-conventions` of their own: the world's Korean one with that note
+ * after it. Kazusa reads a character's own copy instead of the world's, so
+ * the note reaches only them. Same care as `ensureKorean`: a copy not made
+ * here is left alone. Returns the ids written.
+ */
+export function ensureKoreanVoices(app = APP, rule = RULE, voices = VOICES) {
+  const world = path.join(app, "world");
+  if (!isWorld(world) || !existsSync(voices)) return [];
+  if (existsSync(path.join(app, "library/.world.cloning"))) return [];
+  const base = koreanSkill(
+    readFileSync(path.join(app, SKILL), "utf8"),
+    readFileSync(rule, "utf8"),
+  );
+  const written = [];
+  for (const file of readdirSync(voices)) {
+    if (!file.endsWith(".md")) continue;
+    const id = file.slice(0, -3);
+    const workspace = path.join(world, "workspaces", id);
+    if (!existsSync(workspace)) continue;
+    const note = readFileSync(path.join(voices, file), "utf8");
+    const wanted = `${base}\n${note.replace(/\r\n/g, "\n").trim()}\n`;
+    const target = path.join(workspace, OWN_SKILL);
+    if (existsSync(target)) {
+      const have = readFileSync(target, "utf8");
+      if (!have.includes(MARK) || have === wanted) continue;
+    }
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, wanted);
+    written.push(id);
+  }
+  keepOutOfSaves(world, `/workspaces/*/${path.posix.dirname(OWN_SKILL)}/`);
+  return written;
+}
+
+/**
  * The file is this machine's setting, not the world's story: the world's git
  * is told to ignore it. A save then leaves it out, and loading a save, which
  * cleans away world files the save lacks (`loadGame` in `saves.ts`), keeps it.
  */
-function keepOutOfSaves(world) {
+function keepOutOfSaves(world, line = `/${path.posix.dirname(SKILL)}/`) {
   const exclude = path.join(world, ".git/info/exclude");
-  const line = `/${path.posix.dirname(SKILL)}/`;
   const have = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
   if (have.split(/\r?\n/).includes(line)) return;
   mkdirSync(path.dirname(exclude), { recursive: true });
@@ -117,7 +157,11 @@ function report(result) {
 
 function check() {
   try {
-    return ensureKorean();
+    const result = ensureKorean();
+    const voiced = ensureKoreanVoices();
+    if (voiced.length)
+      console.log(`[korean] Korean voice notes written for: ${voiced.join(", ")}`);
+    return result;
   } catch (error) {
     return `failed: ${error.message}`;
   }
