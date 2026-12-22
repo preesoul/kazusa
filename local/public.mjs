@@ -10,7 +10,10 @@
  * So once the tunnel is up, this opens a page on this PC with a QR code of the
  * owner's sign-in link (`<address>/#owner=<token>`, read by Kazusa's own
  * `apps/web/features/setup/owner-link.tsx`): scan it and the phone is the
- * owner. The same page has a link that signs this PC's browser in.
+ * owner. The same page has a link that signs this PC's browser in, which even
+ * the setup guide asks for in this mode. So when there is no tunnel (no
+ * cloudflared, or it didn't get an address), the page still opens, with that
+ * link alone.
  *
  * That page carries the token, so it is written to the temp folder, never into
  * this checkout (whose `local/` is backed up to a public branch), and removed
@@ -55,7 +58,8 @@ const CLOUDFLARED = process.env.KAZUSA_CLOUDFLARED?.trim() || EXE;
 const PAGE = path.join(os.tmpdir(), "kazusa-phone.html");
 const LOG = path.join(os.tmpdir(), "kazusa-cloudflared.log");
 const POLL_MS = 1500;
-const TUNNEL_WAIT_MS = 90_000;
+/** cloudflared names its address within seconds, or something is wrong. */
+const TUNNEL_WAIT_MS = 45_000;
 
 const say = (line) => console.log(`[phone] ${line}`);
 const warn = (line) => console.warn(`[phone] ${line}`);
@@ -71,7 +75,7 @@ function isListening(port) {
   });
 }
 
-/** The Gateway token, or undefined while the world has none yet. */
+/** The Gateway token, or undefined while there is none yet. */
 export function gatewayToken(file = ENV_FILE) {
   if (!existsSync(file)) return undefined;
   const found = [
@@ -136,18 +140,41 @@ const escapeHtml = (text) =>
       ],
   );
 
-/** The page for this PC's browser: the phone's QR code and this PC's link. */
+/**
+ * The page for this PC's browser: this PC's sign-in link, and, when there is
+ * a tunnel (`url`), the phone's QR code and the address.
+ */
 export function phonePage({ url, token, qr }) {
-  const phone = token ? `${url}/#owner=${token}` : url;
   const here = token
     ? `http://localhost:${WEB_PORT}/#owner=${token}`
     : `http://localhost:${WEB_PORT}`;
+  const phone = !url
+    ? ""
+    : `
+  <div class="qr">${qr ?? `<code>${escapeHtml(token ? `${url}/#owner=${token}` : url)}</code>`}</div>
+  <div class="row">
+    <code id="url">${escapeHtml(url)}</code>
+    <button type="button" id="copy">주소 복사</button>
+  </div>`;
+  const lead = !url
+    ? "터널이 열리지 않아 지금은 이 PC에서만 열 수 있습니다. 아래 버튼을 누르면 소유자로 로그인된 채 열립니다."
+    : token
+      ? "폰 카메라로 QR을 찍으면 소유자로 로그인된 채 열립니다."
+      : "폰 카메라로 QR을 찍으면 열립니다. 로그인 링크는 만들지 못했으니 Settings > Connection에서 Gateway 토큰으로 로그인하세요.";
+  const notes = !url
+    ? `
+    <li>폰에서도 열려면 Kazusa를 껐다가 다시 켜 보세요. 터널 기록은 <strong>${escapeHtml(LOG)}</strong>에 있습니다.</li>
+    <li>이 버튼은 소유자 로그인 링크입니다. 남에게 보내지 마세요.</li>`
+    : `
+    <li><strong>QR은 소유자 로그인 링크입니다.</strong> 남에게 보여 주지 마세요. 구경만 시키려면 위 주소만 알려 주면 됩니다.</li>
+    <li>주소는 Kazusa를 켤 때마다 바뀝니다. 다시 켜면 이 페이지가 새 주소로 다시 열립니다.</li>
+    <li>Kazusa를 끄면(실행 창에서 Ctrl+C) 이 주소도 함께 닫힙니다.</li>`;
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kazusa · 폰에서 열기</title>
+<title>Kazusa 열기</title>
 <style>
   :root { color-scheme: light dark; --ink: #1c2430; --soft: #5b6777; --line: #d9dee6; --paper: #f6f7f9; --card: #fff; --accent: #2f6fde; }
   @media (prefers-color-scheme: dark) { :root { --ink: #e8ecf2; --soft: #9aa6b6; --line: #2c3542; --paper: #12161c; --card: #1a2029; --accent: #7aa7ff; } }
@@ -164,31 +191,19 @@ export function phonePage({ url, token, qr }) {
   .open { display: block; margin-top: 12px; text-align: center; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   ul { margin: 20px 0 0; padding-left: 20px; color: var(--soft); font-size: 14px; }
   li + li { margin-top: 6px; }
-  strong { color: var(--ink); }
+  strong { color: var(--ink); overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
 <main>
-  <h1>폰에서 Kazusa 열기</h1>
-  <p class="lead">${
-    token
-      ? "폰 카메라로 찍으면 소유자로 로그인된 채 열립니다."
-      : "폰 카메라로 찍으면 열립니다. 아직 월드가 없어 로그인 링크는 만들지 못했습니다."
-  }</p>
-  <div class="qr">${qr ?? `<code>${escapeHtml(phone)}</code>`}</div>
-  <div class="row">
-    <code id="url">${escapeHtml(url)}</code>
-    <button type="button" id="copy">주소 복사</button>
-  </div>
+  <h1>${url ? "폰에서 Kazusa 열기" : "Kazusa 열기"}</h1>
+  <p class="lead">${lead}</p>${phone}
   <a class="open" href="${escapeHtml(here)}" target="_blank" rel="noreferrer">이 PC에서 열기</a>
-  <ul>
-    <li><strong>QR은 소유자 로그인 링크입니다.</strong> 남에게 보여 주지 마세요. 구경만 시키려면 위 주소만 알려 주면 됩니다.</li>
-    <li>주소는 Kazusa를 켤 때마다 바뀝니다. 다시 켜면 이 페이지가 새 주소로 다시 열립니다.</li>
-    <li>Kazusa를 끄면(실행 창에서 Ctrl+C) 이 주소도 함께 닫힙니다.</li>
+  <ul>${notes}
   </ul>
 </main>
 <script>
-  document.getElementById("copy").addEventListener("click", async (event) => {
+  document.getElementById("copy")?.addEventListener("click", async (event) => {
     await navigator.clipboard.writeText(document.getElementById("url").textContent);
     event.target.textContent = "복사됨";
   });
@@ -226,21 +241,32 @@ function openInBrowser(file) {
   );
 }
 
-async function showPhonePage(url) {
+/** Writes and opens the page: with the tunnel's address, or for this PC alone. */
+async function showPage(url) {
   const token = gatewayToken();
-  const qr = await qrSvg(token ? `${url}/#owner=${token}` : url);
+  const qr = url
+    ? await qrSvg(token ? `${url}/#owner=${token}` : url)
+    : undefined;
   writeFileSync(PAGE, phonePage({ url, token, qr }), { mode: 0o600 });
-  say(`Tunnel is up: ${url}`);
-  say(
-    token
-      ? "Opened a page with a QR code that signs your phone in. Keep the QR to yourself."
-      : "Opened a page with a QR code for your phone. Sign in there with the Gateway token once the world is set up.",
-  );
+  if (url) {
+    say(`Tunnel is up: ${url}`);
+    say(
+      token
+        ? "Opened a page with a QR code that signs your phone in. Keep the QR to yourself."
+        : "Opened a page with a QR code for your phone. Sign in there with the Gateway token.",
+    );
+  } else
+    say(
+      "Opened a page with a link that signs this PC's browser in. No tunnel, so no phone this time.",
+    );
   say(`The page again: ${PAGE}`);
   openInBrowser(PAGE);
 }
 
-/** Starts cloudflared and shows the page once it names its address. */
+/**
+ * Starts cloudflared and shows the page once it names its address, or the
+ * page for this PC alone when it won't.
+ */
 function startTunnel() {
   const log = createWriteStream(LOG);
   const child = spawn(
@@ -250,40 +276,51 @@ function startTunnel() {
   );
   let shown = false;
   let rest = "";
+  const show = (url) => {
+    if (shown || stopping) return;
+    shown = true;
+    clearTimeout(late);
+    showPage(url).catch((error) =>
+      warn(`Couldn't open the page: ${error.message}`),
+    );
+  };
   const read = (chunk) => {
     log.write(chunk);
     const lines = (rest + chunk).split(/\r?\n/);
     rest = lines.pop() ?? "";
     for (const line of lines) {
-      const url = shown ? undefined : tunnelUrl(line);
-      if (!url) continue;
-      shown = true;
-      showPhonePage(url).catch((error) =>
-        warn(`Tunnel is up at ${url}, but its page failed: ${error.message}`),
-      );
+      const url = tunnelUrl(line);
+      if (url) show(url);
     }
   };
   child.stdout.setEncoding("utf8").on("data", read);
   child.stderr.setEncoding("utf8").on("data", read);
   const late = setTimeout(() => {
-    if (!shown) warn(`No tunnel address yet. cloudflared's log: ${LOG}`);
+    warn(`No tunnel address yet. cloudflared's log: ${LOG}`);
+    show(undefined);
   }, TUNNEL_WAIT_MS);
   child.once("error", (error) => {
-    clearTimeout(late);
     warn(
       error.code === "ENOENT"
         ? `No cloudflared at ${CLOUDFLARED}: get it from https://github.com/cloudflare/cloudflared/releases. Kazusa runs on, for this PC only.`
         : `Couldn't start cloudflared: ${error.message}`,
     );
+    show(undefined);
   });
   child.once("exit", (code) => {
     clearTimeout(late);
     log.end();
-    rmSync(PAGE, { force: true });
-    if (!stopping)
+    if (stopping) return;
+    if (shown)
       warn(
         `The tunnel stopped${code === null ? "" : ` (${code})`}, so the phone's address is gone. Its log: ${LOG}. Start Kazusa again for a new one.`,
       );
+    else {
+      warn(
+        `cloudflared stopped${code === null ? "" : ` (${code})`} before it had an address. Its log: ${LOG}`,
+      );
+      show(undefined);
+    }
   });
   return child;
 }
